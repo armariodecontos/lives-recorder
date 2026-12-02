@@ -28,7 +28,7 @@ Gravador de lives para **Termux (Android)** e **Linux (Arch, Debian/Ubuntu e Fed
 - Ctrl+C interrompe a gravação e **converte o que foi gravado** em seguida.
 - `livesdown`: reinicia a gravação em loop, com espera crescente (backoff) para reduzir o risco de bloqueio por excesso de requisições.
 - `livesfix`: converte arquivos TS que ficaram pendentes.
-- Instalador interativo que reconhece o sistema, instala as dependências e os plugins e ajusta as pastas.
+- Instalador interativo que reconhece o sistema, instala as dependências e os plugins e ajusta as pastas e o Streamlink.
 
 ## Sistemas suportados
 
@@ -65,15 +65,23 @@ O instalador pergunta:
 1. Onde instalar o `lives`.
 2. Onde instalar o `livesfix`.
 3. A pasta base dos downloads (o instalador grava esse caminho dentro dos dois scripts).
-4. A pasta dos plugins do Streamlink.
+4. A pasta dos plugins do Streamlink. Ele mostra o padrão do seu sistema; é só apertar ENTER para usá-lo.
 5. Se deseja instalar a função `livesdown`.
 
 Execute `sh install.sh --no-deps` para pular a instalação de pacotes.
 
+### Pasta de plugins e configuração do Streamlink
+
+| Sistema | Pasta padrão dos plugins | Config do Streamlink |
+|---|---|---|
+| Linux (Arch, Debian/Ubuntu, Fedora) | `~/.local/share/streamlink/plugins` (ou `$XDG_DATA_HOME/streamlink/plugins`) | Não é necessário: o Streamlink já carrega essa pasta |
+| Termux | `~/.config/streamlink/plugins` | O instalador cria `~/.config/streamlink/config` com `plugin-dir=` apontando para ela |
+
+Se você informar outra pasta, em qualquer sistema, o instalador cria os plugins nela e grava `plugin-dir=<pasta>` em `~/.config/streamlink/config`. Se esse arquivo já existir, uma linha nova é adicionada e a versão anterior é salva como `config.bak`. No final, o instalador confere se o Streamlink listou os plugins.
+
 O instalador também:
 
 - cria cópias `.bak` de arquivos que já existirem;
-- adiciona `plugin-dir=` ao `~/.config/streamlink/config`, se ainda não houver;
 - adiciona o `livesdown.sh` ao `~/.bashrc`, se ele ainda não o carregar;
 - avisa se encontrar o `stct.sh` antigo em `~/.bash_functions`;
 - recusa instalar executáveis em pastas carregadas com `source` (`bash_functions`).
@@ -90,16 +98,18 @@ termux-setup-storage
 cp bin/lives bin/livesfix $PREFIX/bin/
 chmod +x $PREFIX/bin/lives $PREFIX/bin/livesfix
 
-# plugins
+# plugins no Termux (pasta + config apontando para ela)
 mkdir -p ~/.config/streamlink/plugins
 cp streamlink-plugins/*.py ~/.config/streamlink/plugins/
-echo 'plugin-dir=~/.config/streamlink/plugins' >> ~/.config/streamlink/config
+echo "plugin-dir=$HOME/.config/streamlink/plugins" >> ~/.config/streamlink/config
 
 # livesdown (opcional)
 mkdir -p ~/.bash_functions
 cp bash_functions/livesdown.sh ~/.bash_functions/
 echo 'source ~/.bash_functions/livesdown.sh' >> ~/.bashrc
 ```
+
+No Linux, copie os plugins para `~/.local/share/streamlink/plugins/`; nesse caso não precisa de config.
 
 Na instalação manual, substitua `__BASE_DIR__` pela pasta de downloads que você quiser, no `lives` e no `livesfix`. Por exemplo:
 
@@ -186,7 +196,7 @@ Os arquivos são salvos assim:
 |---|---|---|
 | `Unable to locate package streamlink` (Termux) | O pacote não existe no `pkg` | Use `pip install streamlink` (o instalador atual já faz isso) |
 | Erro ao compilar o `lxml` no `pip` (Termux) | Falta o pacote pronto ou as ferramentas de compilação | Rode `pkg install python-lxml` ou `pkg install clang libxml2 libxslt` |
-| `No plugin can handle URL` | Plugin ausente ou antigo | Confira a pasta de plugins e o `plugin-dir` no config |
+| `No plugin can handle URL` | Plugin ausente ou antigo | Confira a pasta de plugins e, se ela não for a padrão do sistema, o `plugin-dir` no `~/.config/streamlink/config` |
 | O Streamlink inteiro dá erro ao iniciar | Plugin incompatível na pasta | Mova o plugin para fora da pasta e teste de novo |
 | HTTP 429 | Limite de requisições | Aguarde e aumente o intervalo |
 | HTTP 403 | Bloqueio do IP ou do cliente | Teste outra rede ou espere; atualize o Streamlink e o plugin |

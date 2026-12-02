@@ -22,7 +22,7 @@ expand_path() {
 
 # ask "pergunta" "padrao" -> imprime a resposta (prompt vai para stderr)
 ask() {
-    printf '%s\n  [padrao: %s]: ' "$1" "$2" >&2
+    printf '%s\n  [ENTER = padrao: %s]: ' "$1" "$2" >&2
     IFS= read -r ans || ans=""
     [ -n "$ans" ] || ans=$2
     expand_path "$ans"
@@ -407,14 +407,19 @@ if [ "$SYSTEM" = "unknown" ]; then
     exit 1
 fi
 
+# Padroes por sistema.
+# Linux: o Streamlink ja carrega plugins de ${XDG_DATA_HOME:-~/.local/share}/streamlink/plugins, sem config.
+# Termux: usa ~/.config/streamlink/plugins e o instalador cria o config apontando para ela.
 if [ "$SYSTEM" = "termux" ]; then
     DEF_BIN="${PREFIX:-/data/data/com.termux/files/usr}/bin"
     DEF_BASE="$HOME/storage/shared/Porno"
+    DEF_PLUGINS="$HOME/.config/streamlink/plugins"
 else
     DEF_BIN="$HOME/.local/bin"
     DEF_BASE="$HOME/Videos/Lives"
+    DEF_PLUGINS="${XDG_DATA_HOME:-$HOME/.local/share}/streamlink/plugins"
 fi
-DEF_PLUGINS="$HOME/.config/streamlink/plugins"
+SL_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/streamlink/config"
 
 say ""
 LIVES_DIR=$(ask_bin_dir "Onde instalar o 'lives'?" "$DEF_BIN")
@@ -425,7 +430,13 @@ while :; do
     check_chars "$BASE_DIR" && break
     err "O caminho nao pode conter aspas, \$, crase, \\, | ou &."
 done
-PLUGIN_DIR=$(ask "Pasta dos plugins do Streamlink:" "$DEF_PLUGINS")
+PLUGIN_DIR=$(ask "Pasta dos plugins do Streamlink (ENTER usa a pasta padrao do sistema):" "$DEF_PLUGINS")
+
+# O config so e necessario no Termux ou quando a pasta nao e a padrao do Streamlink
+NEED_CONF=0
+if [ "$SYSTEM" = "termux" ] || [ "$PLUGIN_DIR" != "$DEF_PLUGINS" ]; then
+    NEED_CONF=1
+fi
 
 INSTALL_LIVESDOWN=0
 if ask_yn "Instalar a funcao 'livesdown' (loop com backoff) em ~/.bash_functions?"; then
@@ -438,6 +449,11 @@ say "  lives     -> $LIVES_DIR"
 say "  livesfix  -> $LIVESFIX_DIR"
 say "  downloads -> $BASE_DIR"
 say "  plugins   -> $PLUGIN_DIR"
+if [ "$NEED_CONF" -eq 1 ]; then
+    say "  config    -> $SL_CONF (plugin-dir=$PLUGIN_DIR)"
+else
+    say "  config    -> nao necessario (pasta padrao do Streamlink)"
+fi
 ask_yn "Continuar?" || { say "Cancelado."; exit 0; }
 
 # dependencias
@@ -456,7 +472,7 @@ for p in chaturbate cam4; do
 done
 write_chaturbate "$PLUGIN_DIR/chaturbate.py"
 write_cam4 "$PLUGIN_DIR/cam4.py"
-say "Plugins chaturbate e cam4 instalados."
+say "Plugins chaturbate e cam4 instalados em $PLUGIN_DIR"
 
 tmpfile=$(mktemp)
 if curl -fsSL "$STRIPCHAT_URL" -o "$tmpfile" 2>/dev/null && grep -q "class Stripchat" "$tmpfile"; then
@@ -468,12 +484,16 @@ else
     err "Nao consegui baixar o plugin do Stripchat. Baixe manualmente: $STRIPCHAT_URL"
 fi
 
-# config do streamlink: garante que a pasta de plugins seja carregada
-SL_CONF="$HOME/.config/streamlink/config"
-mkdir -p "$(dirname "$SL_CONF")"
-if ! grep -Eq '^(--)?plugin-dirs?[= ]' "$SL_CONF" 2>/dev/null; then
-    printf 'plugin-dir=%s\n' "$PLUGIN_DIR" >> "$SL_CONF"
-    say "Adicionado plugin-dir em $SL_CONF"
+# config do streamlink: cria/atualiza apenas quando necessario
+if [ "$NEED_CONF" -eq 1 ]; then
+    mkdir -p "$(dirname "$SL_CONF")" || exit 1
+    if grep -Fxq "plugin-dir=$PLUGIN_DIR" "$SL_CONF" 2>/dev/null; then
+        say "O config ja aponta para $PLUGIN_DIR."
+    else
+        backup_if_exists "$SL_CONF"
+        printf 'plugin-dir=%s\n' "$PLUGIN_DIR" >> "$SL_CONF"
+        say "plugin-dir=$PLUGIN_DIR gravado em $SL_CONF"
+    fi
 fi
 
 # lives e livesfix
@@ -515,6 +535,17 @@ for d in "$LIVES_DIR" "$LIVESFIX_DIR"; do
         *) say "Aviso: $d nao esta no PATH. Adicione ao seu shell." ;;
     esac
 done
+
+# verificacao: o streamlink enxerga os plugins?
+if command -v streamlink >/dev/null 2>&1; then
+    if streamlink --plugins 2>/dev/null | grep -qi chaturbate; then
+        say "Verificacao: o Streamlink carregou os plugins."
+    else
+        say "Aviso: o Streamlink nao listou os plugins. Confira $PLUGIN_DIR e $SL_CONF."
+    fi
+else
+    say "Aviso: streamlink nao esta no PATH; nao consegui verificar os plugins."
+fi
 
 say ""
 say "Pronto. Teste com: streamlink --plugins | grep -i -E 'chaturbate|cam4|stripchat'"
