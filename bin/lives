@@ -34,8 +34,8 @@ case $site in
     Stripchat)  url="https://stripchat.com/$name" ;;
 esac
 
-dir="$HOME/storage/shared/Porno/$site/$name"
-mkdir -p "$dir" || { echo "Falha ao criar $dir (rode termux-setup-storage?)" >&2; exit 1; }
+dir="__BASE_DIR__/$site/$name"
+mkdir -p "$dir" || { echo "Falha ao criar $dir (no Termux, rode termux-setup-storage)" >&2; exit 1; }
 
 base="d-$(date +%Y%m%d-%H%M%S)"
 out="$dir/$base.ts"
