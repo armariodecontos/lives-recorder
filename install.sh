@@ -8,6 +8,8 @@ NO_DEPS=0
 [ "${1:-}" = "--no-deps" ] && NO_DEPS=1
 
 STRIPCHAT_URL="https://raw.githubusercontent.com/nbtu/Streamlink-Stripchat-Plugin/main/stripchat.py"
+STRIPCHAT_FALLBACK_URL="https://raw.githubusercontent.com/armariodecontos/lives-termux/main/streamlink-plugins/stripchat.py"
+SCRIPT_DIR=$(cd "$(dirname "$0")" 2>/dev/null && pwd || echo .)
 
 say() { printf '%s\n' "$*"; }
 err() { printf 'ERRO: %s\n' "$*" >&2; }
@@ -399,6 +401,31 @@ check_chars() {
     return 0
 }
 
+is_stripchat_plugin() {
+    grep -q "class Stripchat" "$1" 2>/dev/null
+}
+
+# Obtem o plugin do Stripchat em $1: 1) repositorio do autor; 2) copia local (clone); 3) copia de reserva do projeto
+get_stripchat() {
+    dest=$1
+    if curl -fsSL "$STRIPCHAT_URL" -o "$dest" 2>/dev/null && is_stripchat_plugin "$dest"; then
+        say "Plugin stripchat baixado (versao mais recente do autor)."
+        return 0
+    fi
+    say "Nao consegui baixar do repositorio do autor; tentando a copia de reserva..."
+    if is_stripchat_plugin "$SCRIPT_DIR/streamlink-plugins/stripchat.py"; then
+        if cp "$SCRIPT_DIR/streamlink-plugins/stripchat.py" "$dest"; then
+            say "Plugin stripchat instalado da copia local de reserva."
+            return 0
+        fi
+    fi
+    if curl -fsSL "$STRIPCHAT_FALLBACK_URL" -o "$dest" 2>/dev/null && is_stripchat_plugin "$dest"; then
+        say "Plugin stripchat baixado da copia de reserva do projeto."
+        return 0
+    fi
+    return 1
+}
+
 # ---------- principal ----------
 detect_system
 say "Sistema detectado: $SYSTEM"
@@ -475,13 +502,13 @@ write_cam4 "$PLUGIN_DIR/cam4.py"
 say "Plugins chaturbate e cam4 instalados em $PLUGIN_DIR"
 
 tmpfile=$(mktemp)
-if curl -fsSL "$STRIPCHAT_URL" -o "$tmpfile" 2>/dev/null && grep -q "class Stripchat" "$tmpfile"; then
+if get_stripchat "$tmpfile"; then
     backup_if_exists "$PLUGIN_DIR/stripchat.py"
     mv "$tmpfile" "$PLUGIN_DIR/stripchat.py"
-    say "Plugin stripchat baixado."
+    chmod 644 "$PLUGIN_DIR/stripchat.py"
 else
     rm -f "$tmpfile"
-    err "Nao consegui baixar o plugin do Stripchat. Baixe manualmente: $STRIPCHAT_URL"
+    err "Nao consegui obter o plugin do Stripchat. Baixe manualmente: $STRIPCHAT_URL"
 fi
 
 # config do streamlink: cria/atualiza apenas quando necessario

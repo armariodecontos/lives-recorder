@@ -79,6 +79,16 @@ Execute `sh install.sh --no-deps` para pular a instalação de pacotes.
 
 Se você informar outra pasta, em qualquer sistema, o instalador cria os plugins nela e grava `plugin-dir=<pasta>` em `~/.config/streamlink/config`. Se esse arquivo já existir, uma linha nova é adicionada e a versão anterior é salva como `config.bak`. No final, o instalador confere se o Streamlink listou os plugins.
 
+### Plugin do Stripchat
+
+O plugin do Stripchat é mantido por terceiros ([nbtu/Streamlink-Stripchat-Plugin](https://github.com/nbtu/Streamlink-Stripchat-Plugin), licença MIT) e muda com frequência. Por isso o instalador procura o plugin nesta ordem:
+
+1. A versão mais recente, baixada do repositório do autor.
+2. A cópia de reserva em `streamlink-plugins/stripchat.py`, se você clonou este repositório.
+3. A mesma cópia de reserva, baixada deste repositório.
+
+A cópia de reserva pode ficar desatualizada. Se o Stripchat parar de funcionar, baixe a versão atual do autor. O aviso de licença está em `streamlink-plugins/LICENSE-stripchat`.
+
 O instalador também:
 
 - cria cópias `.bak` de arquivos que já existirem;
@@ -117,7 +127,7 @@ Na instalação manual, substitua `__BASE_DIR__` pela pasta de downloads que voc
 sed -i 's|__BASE_DIR__|/caminho/da/pasta|g' $PREFIX/bin/lives $PREFIX/bin/livesfix
 ```
 
-O plugin do Stripchat é mantido por terceiros e é baixado pelo instalador de [nbtu/Streamlink-Stripchat-Plugin](https://github.com/nbtu/Streamlink-Stripchat-Plugin). Na instalação manual, coloque-o na mesma pasta de plugins.
+O comando `cp streamlink-plugins/*.py` já inclui a cópia de reserva do plugin do Stripchat.
 
 ### Verificação
 
@@ -187,7 +197,9 @@ Os arquivos são salvos assim:
 │   └── livesdown.sh                # loop com backoff
 └── streamlink-plugins/
     ├── chaturbate.py               # plugin portado para Streamlink 8.x
-    └── cam4.py                     # plugin portado para Streamlink 8.x
+    ├── cam4.py                     # plugin portado para Streamlink 8.x
+    ├── stripchat.py                # cópia de reserva (nbtu, MIT)
+    └── LICENSE-stripchat           # licença do plugin do Stripchat
 ```
 
 ## Solução de problemas
@@ -197,6 +209,7 @@ Os arquivos são salvos assim:
 | `Unable to locate package streamlink` (Termux) | O pacote não existe no `pkg` | Use `pip install streamlink` (o instalador atual já faz isso) |
 | Erro ao compilar o `lxml` no `pip` (Termux) | Falta o pacote pronto ou as ferramentas de compilação | Rode `pkg install python-lxml` ou `pkg install clang libxml2 libxslt` |
 | `No plugin can handle URL` | Plugin ausente ou antigo | Confira a pasta de plugins e, se ela não for a padrão do sistema, o `plugin-dir` no `~/.config/streamlink/config` |
+| O Stripchat não grava mais | A cópia de reserva do plugin ficou antiga | Baixe a versão atual do [repositório do autor](https://github.com/nbtu/Streamlink-Stripchat-Plugin) e substitua o `stripchat.py` |
 | O Streamlink inteiro dá erro ao iniciar | Plugin incompatível na pasta | Mova o plugin para fora da pasta e teste de novo |
 | HTTP 429 | Limite de requisições | Aguarde e aumente o intervalo |
 | HTTP 403 | Bloqueio do IP ou do cliente | Teste outra rede ou espere; atualize o Streamlink e o plugin |
@@ -217,6 +230,6 @@ Use esta ferramenta apenas para gravar conteúdo que você tem direito de gravar
 ## Créditos
 
 - [Streamlink](https://streamlink.github.io/) e [ffmpeg](https://ffmpeg.org/).
-- Plugin do Stripchat: [nbtu/Streamlink-Stripchat-Plugin](https://github.com/nbtu/Streamlink-Stripchat-Plugin).
+- Plugin do Stripchat: [nbtu/Streamlink-Stripchat-Plugin](https://github.com/nbtu/Streamlink-Stripchat-Plugin), Copyright (c) 2026 nbtu, licença MIT. A cópia de reserva em `streamlink-plugins/stripchat.py` é igual à do repositório do autor no commit `4d678f3`, e a licença está em `streamlink-plugins/LICENSE-stripchat`.
 - Os plugins do Chaturbate e do Cam4 são portagens para o Streamlink 8.x de plugins comunitários antigos.
 - Desenvolvido por Dudu Martins, com co-autoria do Perplexity.
