@@ -2,7 +2,7 @@
 
 Gravador de lives para **Termux (Android)** e **Linux (Arch, Debian/Ubuntu e Fedora)**, baseado em [Streamlink](https://streamlink.github.io/) e [ffmpeg](https://ffmpeg.org/). Suporta **Stripchat**, **Chaturbate** e **Cam4** com um único comando.
 
-> Projeto pessoal desenvolvido por Dudu Martins, com co-autoria e assistência do Perplexity.
+> Projeto desenvolvido por Dudu Martins, com co-autoria e assistência do Perplexity.
 
 ---
 
@@ -43,13 +43,22 @@ Gravador de lives para **Termux (Android)** e **Linux (Arch, Debian/Ubuntu e Fed
 
 ### Instalador automático (recomendado)
 
-O repositório é privado. Clone com sua conta autenticada (por exemplo `gh auth login` ou um token) ou copie o arquivo `install.sh` para o dispositivo.
+O `install.sh` é interativo. Por isso, baixe o arquivo e execute-o, em vez de usar `curl | sh`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/armariodecontos/lives-termux/main/install.sh -o install.sh
+sh install.sh
+```
+
+Ou clone o repositório:
 
 ```bash
 git clone https://github.com/armariodecontos/lives-termux.git
 cd lives-termux
 sh install.sh
 ```
+
+No Termux, instale antes o `curl` ou o `git` (`pkg install curl git`).
 
 O instalador pergunta:
 
@@ -89,7 +98,11 @@ cp bash_functions/stct.sh ~/.bash_functions/
 echo 'source ~/.bash_functions/stct.sh' >> ~/.bashrc
 ```
 
-Na instalação manual, edite a pasta de downloads no `lives` e no `livesfix` (variável `dir` e argumento padrão do `livesfix`), pois os arquivos do repositório trazem o marcador da pasta do autor.
+Na instalação manual, substitua `__BASE_DIR__` pela pasta de downloads que você quiser, no `lives` e no `livesfix`. Por exemplo:
+
+```bash
+sed -i 's|__BASE_DIR__|/caminho/da/pasta|g' $PREFIX/bin/lives $PREFIX/bin/livesfix
+```
 
 O plugin do Stripchat é mantido por terceiros e é baixado pelo instalador de [nbtu/Streamlink-Stripchat-Plugin](https://github.com/nbtu/Streamlink-Stripchat-Plugin). Na instalação manual, coloque-o na mesma pasta de plugins.
 
@@ -179,7 +192,9 @@ Não coloque scripts executáveis na pasta carregada com `source` (por exemplo `
 
 ## Aviso legal
 
-Use esta ferramenta apenas para gravar conteúdo que você tem direito de gravar. Respeite os termos de uso de cada site, os direitos autorais e a privacidade das pessoas envolvidas, e cumpra a legislação do seu país. Não redistribua gravações. Os autores não se responsabilizam pelo uso indevido.
+Este é um projeto independente, sem afiliação com o Streamlink, o ffmpeg ou os sites citados.
+
+Use esta ferramenta apenas para gravar conteúdo que você tem direito de gravar. Respeite os termos de uso de cada site, os direitos autorais e a privacidade das pessoas envolvidas, e cumpra a legislação do seu país. Não redistribua gravações. Os autores não se responsabilizam pelo uso indevido. O uso é restrito a maiores de 18 anos.
 
 ## Créditos
 
