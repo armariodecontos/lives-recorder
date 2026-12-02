@@ -1,0 +1,514 @@
+#!/bin/sh
+# install.sh - instalador do lives (Termux, Arch, Debian/Ubuntu, Fedora)
+# Uso: sh install.sh [--no-deps]
+
+set -u
+
+NO_DEPS=0
+[ "${1:-}" = "--no-deps" ] && NO_DEPS=1
+
+STRIPCHAT_URL="https://raw.githubusercontent.com/nbtu/Streamlink-Stripchat-Plugin/main/stripchat.py"
+
+say() { printf '%s\n' "$*"; }
+err() { printf 'ERRO: %s\n' "$*" >&2; }
+
+expand_path() {
+    case $1 in
+        "~")   printf '%s\n' "$HOME" ;;
+        "~/"*) printf '%s\n' "$HOME/${1#"~/"}" ;;
+        *)     printf '%s\n' "$1" ;;
+    esac
+}
+
+# ask "pergunta" "padrao" -> imprime a resposta (prompt vai para stderr)
+ask() {
+    printf '%s\n  [padrao: %s]: ' "$1" "$2" >&2
+    IFS= read -r ans || ans=""
+    [ -n "$ans" ] || ans=$2
+    expand_path "$ans"
+}
+
+ask_yn() {
+    printf '%s [S/n]: ' "$1" >&2
+    IFS= read -r ans || ans=""
+    case $ans in [nN]*) return 1 ;; *) return 0 ;; esac
+}
+
+# ---------- deteccao do sistema ----------
+detect_system() {
+    if [ -n "${TERMUX_VERSION:-}" ] || [ -d /data/data/com.termux/files/usr ]; then
+        SYSTEM=termux
+        return
+    fi
+    if [ ! -r /etc/os-release ]; then
+        SYSTEM=unknown
+        return
+    fi
+    . /etc/os-release
+    ids=" ${ID:-} ${ID_LIKE:-} "
+    case $ids in
+        *" arch "*)                    SYSTEM=arch ;;
+        *" debian "*|*" ubuntu "*)     SYSTEM=debian ;;
+        *" fedora "*)                  SYSTEM=fedora ;;
+        *)                             SYSTEM=unknown ;;
+    esac
+}
+
+# ---------- dependencias ----------
+SUDO=""
+setup_sudo() {
+    if [ "$(id -u)" -ne 0 ]; then
+        command -v sudo >/dev/null 2>&1 || { err "sudo nao encontrado. Rode como root ou instale o sudo."; exit 1; }
+        SUDO=sudo
+    fi
+}
+
+install_deps() {
+    case $SYSTEM in
+        termux)
+            pkg install -y streamlink ffmpeg curl || return 1
+            if [ ! -d "$HOME/storage/shared" ]; then
+                say "Pedindo acesso ao armazenamento (aceite a permissao no Android)..."
+                termux-setup-storage
+                sleep 3
+            fi
+            ;;
+        arch)
+            setup_sudo
+            $SUDO pacman -S --needed --noconfirm streamlink ffmpeg curl || return 1
+            ;;
+        debian)
+            setup_sudo
+            $SUDO apt-get update || return 1
+            $SUDO apt-get install -y ffmpeg curl pipx python3-venv || return 1
+            pipx install streamlink || pipx upgrade streamlink || return 1
+            pipx ensurepath >/dev/null 2>&1
+            PATH="$HOME/.local/bin:$PATH"
+            export PATH
+            ;;
+        fedora)
+            setup_sudo
+            $SUDO dnf install -y streamlink curl || return 1
+            if ! command -v ffmpeg >/dev/null 2>&1; then
+                $SUDO dnf install -y ffmpeg-free || return 1
+            fi
+            ;;
+    esac
+}
+
+# ---------- arquivos embutidos ----------
+write_lives() {
+cat > "$1" <<'__LIVES_EOF__'
+#!/bin/sh
+# Uso: lives <link|usuario|cb:usuario|cam4:usuario|sc:usuario> [qualidade]
+
+[ $# -ge 1 ] || { echo "Uso: lives <link|usuario|cb:usuario|cam4:usuario|sc:usuario> [qualidade]" >&2; exit 1; }
+
+input=$1
+quality=${2:-best}
+
+# Detecta o site (prefixo, dominio da URL ou Stripchat por padrao)
+case $input in
+    cb:*|chaturbate:*) site=Chaturbate; input=${input#*:} ;;
+    cam4:*)            site=Cam4;       input=${input#*:} ;;
+    sc:*|stripchat:*)  site=Stripchat;  input=${input#*:} ;;
+    *chaturbate.com*)  site=Chaturbate ;;
+    *cam4.com*)        site=Cam4 ;;
+    *stripchat.com*)   site=Stripchat ;;
+    *)                 site=Stripchat ;;
+esac
+
+name=${input%%[?#]*}
+name=${name%/}
+name=${name##*/}
+
+case $name in
+    ''|*[!A-Za-z0-9._-]*)
+        echo "Nao consegui extrair um nome valido de: $input" >&2
+        exit 1
+        ;;
+esac
+
+case $site in
+    Chaturbate) url="https://chaturbate.com/$name/" ;;
+    Cam4)       url="https://www.cam4.com/$name" ;;
+    Stripchat)  url="https://stripchat.com/$name" ;;
+esac
+
+dir="__BASE_DIR__/$site/$name"
+mkdir -p "$dir" || { echo "Falha ao criar $dir (no Termux, rode termux-setup-storage)" >&2; exit 1; }
+
+base="d-$(date +%Y%m%d-%H%M%S)"
+out="$dir/$base.ts"
+mkv="$dir/$base.mkv"
+echo "[$site] Gravando em: $out"
+
+# Ctrl+C para o streamlink, mas o script continua para converter o arquivo
+trap ':' INT
+
+streamlink "$url" "$quality" -o "$out"
+status=$?
+
+if [ -s "$out" ]; then
+    echo "Convertendo para MKV: $mkv"
+    if ffmpeg -nostdin -hide_banner -loglevel error -y -i "$out" -c copy "$mkv" && [ -s "$mkv" ]; then
+        rm -f "$out"
+        echo "Pronto: $mkv"
+    else
+        echo "Falha na conversao. Mantendo o arquivo .ts: $out" >&2
+        rm -f "$mkv"
+    fi
+else
+    rm -f "$out"
+fi
+
+exit $status
+__LIVES_EOF__
+}
+
+write_livesfix() {
+cat > "$1" <<'__LIVESFIX_EOF__'
+#!/bin/sh
+# Uso: livesfix [arquivo.ts | pasta ...]
+# Sem argumentos: procura .ts na pasta base de downloads
+
+[ $# -ge 1 ] || set -- "__BASE_DIR__"
+
+ok=0; fail=0; skip=0
+
+convert() {
+    ts=$1
+    mkv="${ts%.ts}.mkv"
+
+    if [ ! -s "$ts" ]; then
+        echo "Vazio, removendo: $ts"
+        rm -f "$ts"
+        return
+    fi
+
+    if [ -s "$mkv" ]; then
+        echo "MKV ja existe, pulando: $mkv" >&2
+        skip=$((skip + 1))
+        return
+    fi
+
+    echo "Convertendo: $ts"
+    if ffmpeg -nostdin -hide_banner -loglevel error -y -i "$ts" -c copy "$mkv" && [ -s "$mkv" ]; then
+        rm -f "$ts"
+        echo "Pronto: $mkv"
+        ok=$((ok + 1))
+    else
+        echo "Falhou, mantendo o .ts: $ts" >&2
+        rm -f "$mkv"
+        fail=$((fail + 1))
+    fi
+}
+
+tmp=$(mktemp) || exit 1
+for target in "$@"; do
+    if [ -d "$target" ]; then
+        find "$target" -type f -name '*.ts' >> "$tmp"
+    elif [ -f "$target" ]; then
+        echo "$target" >> "$tmp"
+    else
+        echo "Nao encontrado: $target" >&2
+    fi
+done
+
+while IFS= read -r f; do
+    convert "$f"
+done < "$tmp"
+rm -f "$tmp"
+
+echo
+echo "Convertidos: $ok | Falhas: $fail | Pulados: $skip"
+[ "$fail" -eq 0 ]
+__LIVESFIX_EOF__
+}
+
+write_stct() {
+cat > "$1" <<'__STCT_EOF__'
+stct() {
+    if [[ $# -eq 0 ]]; then
+        echo "Uso: stct <link|usuario|cb:usuario|cam4:usuario> [qualidade]"
+        echo "   Exemplo: stct https://chaturbate.com/modelo/"
+        return 1
+    fi
+
+    local stop=0 code start elapsed
+    local delay=5
+    local max=120
+
+    echo "Iniciando gravacao: $1"
+    echo "   Pressione Ctrl+C para parar."
+    echo ""
+
+    trap 'stop=1' INT
+
+    while [[ $stop -eq 0 ]]; do
+        start=$SECONDS
+        lives "$@"
+        code=$?
+
+        [[ $stop -eq 1 ]] && break
+
+        elapsed=$(( SECONDS - start ))
+        if (( elapsed >= 60 )); then
+            delay=5
+        else
+            delay=$(( delay * 2 > max ? max : delay * 2 ))
+        fi
+
+        echo
+        echo "lives encerrou (codigo: $code, durou ${elapsed}s). Reiniciando em ${delay}s... (Ctrl+C para parar)"
+        sleep "$delay"
+    done
+
+    trap - INT
+    echo
+    echo "Gravacao encerrada pelo usuario."
+    return 0
+}
+__STCT_EOF__
+}
+
+write_chaturbate() {
+cat > "$1" <<'__CB_EOF__'
+import logging
+import re
+import uuid
+
+from streamlink.plugin import Plugin, pluginmatcher
+from streamlink.stream.hls import HLSStream
+
+log = logging.getLogger(__name__)
+
+API_HLS = "https://chaturbate.com/get_edge_hls_url_ajax/"
+
+
+@pluginmatcher(re.compile(
+    r"https?://(?:\w+\.)?chaturbate\.com/(?P<username>\w+)"
+))
+class Chaturbate(Plugin):
+    def _get_streams(self):
+        username = self.match["username"]
+        token = uuid.uuid4().hex.upper()[:32]
+
+        headers = {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "X-CSRFToken": token,
+            "X-Requested-With": "XMLHttpRequest",
+            "Referer": self.url,
+        }
+        cookies = {"csrftoken": token}
+        data = {"room_slug": username, "bandwidth": "high"}
+
+        res = self.session.http.post(API_HLS, headers=headers, cookies=cookies, data=data)
+        info = self.session.http.json(res)
+
+        status = info.get("room_status")
+        url = info.get("url")
+        log.info(f"Stream status: {status}")
+        log.debug(f"Playlist URL: {url}")
+
+        if info.get("success") and status == "public" and url:
+            return HLSStream.parse_variant_playlist(self.session, url)
+
+
+__plugin__ = Chaturbate
+__CB_EOF__
+}
+
+write_cam4() {
+cat > "$1" <<'__CAM4_EOF__'
+import logging
+import re
+
+from streamlink.plugin import Plugin, pluginmatcher
+from streamlink.stream.hls import HLSStream
+
+log = logging.getLogger(__name__)
+
+STREAM_INFO = "https://www.cam4.com/rest/v1.0/profile/{0}/streamInfo"
+INFO_URL = "https://www.cam4.com/rest/v1.0/search/performer/{0}"
+
+
+@pluginmatcher(re.compile(
+    r"https?://(?:\w+\.)?cam4\.com/(?P<username>\w+)"
+))
+class Cam4(Plugin):
+    def _get_streams(self):
+        username = self.match["username"]
+
+        res = self.session.http.get(INFO_URL.format(username))
+        data = self.session.http.json(res)
+
+        online = data.get("online")
+        log.info(f"Stream status: {'online' if online else 'offline'}")
+        if not online:
+            return
+
+        res = self.session.http.get(STREAM_INFO.format(username))
+        data = self.session.http.json(res)
+
+        if data.get("canUseCDN") and data.get("cdnURL"):
+            url = data["cdnURL"]
+            log.debug(f"Playlist URL: {url}")
+            return HLSStream.parse_variant_playlist(self.session, url)
+
+        log.info("Access: private")
+
+
+__plugin__ = Cam4
+__CAM4_EOF__
+}
+
+# ---------- helpers de instalacao ----------
+backup_if_exists() {
+    [ -f "$1" ] && cp "$1" "$1.bak"
+    return 0
+}
+
+check_bin_dir() {
+    case $1 in
+        *bash_functions*)
+            err "Nao instale executaveis em uma pasta carregada com 'source' (bash_functions)."
+            return 1
+            ;;
+    esac
+    return 0
+}
+
+ask_bin_dir() {
+    while :; do
+        d=$(ask "$1" "$2")
+        check_bin_dir "$d" && break
+    done
+    printf '%s\n' "$d"
+}
+
+check_chars() {
+    case $1 in
+        *'"'*|*'$'*|*'`'*|*'\'*|*'|'*|*'&'*)
+            return 1 ;;
+    esac
+    return 0
+}
+
+# ---------- principal ----------
+detect_system
+say "Sistema detectado: $SYSTEM"
+if [ "$SYSTEM" = "unknown" ]; then
+    err "Sistema nao suportado (suportados: Termux, Arch, Debian/Ubuntu, Fedora e derivados)."
+    exit 1
+fi
+
+if [ "$SYSTEM" = "termux" ]; then
+    DEF_BIN="${PREFIX:-/data/data/com.termux/files/usr}/bin"
+    DEF_BASE="$HOME/storage/shared/Porno"
+else
+    DEF_BIN="$HOME/.local/bin"
+    DEF_BASE="$HOME/Videos/Lives"
+fi
+DEF_PLUGINS="$HOME/.config/streamlink/plugins"
+
+say ""
+LIVES_DIR=$(ask_bin_dir "Onde instalar o 'lives'?" "$DEF_BIN")
+LIVESFIX_DIR=$(ask_bin_dir "Onde instalar o 'livesfix'?" "$LIVES_DIR")
+
+while :; do
+    BASE_DIR=$(ask "Pasta base dos downloads (serao criadas subpastas por site e modelo):" "$DEF_BASE")
+    check_chars "$BASE_DIR" && break
+    err "O caminho nao pode conter aspas, \$, crase, \\, | ou &."
+done
+PLUGIN_DIR=$(ask "Pasta dos plugins do Streamlink:" "$DEF_PLUGINS")
+
+INSTALL_STCT=0
+if ask_yn "Instalar a funcao 'stct' (loop com backoff) em ~/.bash_functions?"; then
+    INSTALL_STCT=1
+fi
+
+say ""
+say "Resumo:"
+say "  lives     -> $LIVES_DIR"
+say "  livesfix  -> $LIVESFIX_DIR"
+say "  downloads -> $BASE_DIR"
+say "  plugins   -> $PLUGIN_DIR"
+ask_yn "Continuar?" || { say "Cancelado."; exit 0; }
+
+# dependencias
+if [ "$NO_DEPS" -eq 0 ]; then
+    say ""
+    say "Instalando dependencias..."
+    install_deps || { err "Falha ao instalar dependencias."; exit 1; }
+else
+    say "(--no-deps: pulando instalacao de dependencias)"
+fi
+
+# plugins
+mkdir -p "$PLUGIN_DIR" || exit 1
+for p in chaturbate cam4; do
+    backup_if_exists "$PLUGIN_DIR/$p.py"
+done
+write_chaturbate "$PLUGIN_DIR/chaturbate.py"
+write_cam4 "$PLUGIN_DIR/cam4.py"
+say "Plugins chaturbate e cam4 instalados."
+
+tmpfile=$(mktemp)
+if curl -fsSL "$STRIPCHAT_URL" -o "$tmpfile" 2>/dev/null && grep -q "class Stripchat" "$tmpfile"; then
+    backup_if_exists "$PLUGIN_DIR/stripchat.py"
+    mv "$tmpfile" "$PLUGIN_DIR/stripchat.py"
+    say "Plugin stripchat baixado."
+else
+    rm -f "$tmpfile"
+    err "Nao consegui baixar o plugin do Stripchat. Baixe manualmente: $STRIPCHAT_URL"
+fi
+
+# config do streamlink: garante que a pasta de plugins seja carregada
+SL_CONF="$HOME/.config/streamlink/config"
+mkdir -p "$(dirname "$SL_CONF")"
+if ! grep -Eq '^(--)?plugin-dirs?[= ]' "$SL_CONF" 2>/dev/null; then
+    printf 'plugin-dir=%s\n' "$PLUGIN_DIR" >> "$SL_CONF"
+    say "Adicionado plugin-dir em $SL_CONF"
+fi
+
+# lives e livesfix
+mkdir -p "$LIVES_DIR" "$LIVESFIX_DIR" "$BASE_DIR" || exit 1
+esc=$(printf '%s' "$BASE_DIR" | sed 's/[&|\\]/\\&/g')
+
+for pair in "lives:$LIVES_DIR" "livesfix:$LIVESFIX_DIR"; do
+    prog=${pair%%:*}
+    dest=${pair#*:}/$prog
+    backup_if_exists "$dest"
+    "write_$prog" "$dest.tmp"
+    sed "s|__BASE_DIR__|$esc|g" "$dest.tmp" > "$dest"
+    rm -f "$dest.tmp"
+    chmod +x "$dest"
+    say "Instalado: $dest"
+done
+
+# stct
+if [ "$INSTALL_STCT" -eq 1 ]; then
+    mkdir -p "$HOME/.bash_functions"
+    backup_if_exists "$HOME/.bash_functions/stct.sh"
+    write_stct "$HOME/.bash_functions/stct.sh"
+    say "Instalado: $HOME/.bash_functions/stct.sh"
+    if grep -q 'bash_functions' "$HOME/.bashrc" 2>/dev/null; then
+        say "Seu ~/.bashrc ja menciona bash_functions; nao alterei."
+    else
+        printf '\n# stct (lives)\n[ -f "$HOME/.bash_functions/stct.sh" ] && . "$HOME/.bash_functions/stct.sh"\n' >> "$HOME/.bashrc"
+        say "Adicionado ao ~/.bashrc. Rode: source ~/.bashrc"
+    fi
+fi
+
+# avisos finais
+for d in "$LIVES_DIR" "$LIVESFIX_DIR"; do
+    case ":$PATH:" in
+        *":$d:"*) ;;
+        *) say "Aviso: $d nao esta no PATH. Adicione ao seu shell." ;;
+    esac
+done
+
+say ""
+say "Pronto. Teste com: streamlink --plugins | grep -i -E 'chaturbate|cam4|stripchat'"
+say "Uso: lives cb:usuario | lives cam4:usuario | lives usuario"

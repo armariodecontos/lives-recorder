@@ -1,54 +1,189 @@
 # lives-termux
 
-Scripts para gravar lives no Termux (Android) com Streamlink e ffmpeg.
-Sites: Stripchat, Cam4 e Chaturbate.
+Gravador de lives para **Termux (Android)** e **Linux (Arch, Debian/Ubuntu e Fedora)**, baseado em [Streamlink](https://streamlink.github.io/) e [ffmpeg](https://ffmpeg.org/). Suporta **Stripchat**, **Chaturbate** e **Cam4** com um único comando.
 
-## Arquivos
+> Projeto pessoal desenvolvido por Dudu Martins, com co-autoria e assistência do Perplexity.
 
-- `bin/lives`: grava a live e converte TS para MKV (`-c copy`). Apaga o TS so se a conversao der certo.
-- `bin/livesfix`: converte TS que ficaram sem converter.
-- `bash_functions/stct.sh`: funcao `stct`, que repete `lives` em loop com espera crescente (backoff).
-- `streamlink-plugins/chaturbate.py` e `cam4.py`: plugins portados para o Streamlink 8.x.
+---
 
-## Instalacao
+## Sumário
+
+- [Recursos](#recursos)
+- [Sistemas suportados](#sistemas-suportados)
+- [Instalação](#instalação)
+- [Uso](#uso)
+- [Como funciona](#como-funciona)
+- [Estrutura do repositório](#estrutura-do-repositório)
+- [Solução de problemas](#solução-de-problemas)
+- [Aviso legal](#aviso-legal)
+- [Créditos](#créditos)
+
+---
+
+## Recursos
+
+- Um único comando (`lives`) para três sites; o site é detectado pela URL ou por um prefixo.
+- Grava em TS e converte para MKV sem reencodar (`ffmpeg -c copy`).
+- Só apaga o arquivo TS se a conversão der certo; em caso de falha, o TS é mantido.
+- Ctrl+C interrompe a gravação e **converte o que foi gravado** em seguida.
+- `stct`: reinicia a gravação em loop, com espera crescente (backoff) para reduzir o risco de bloqueio por excesso de requisições.
+- `livesfix`: converte arquivos TS que ficaram pendentes.
+- Instalador interativo que reconhece o sistema, instala as dependências e os plugins e ajusta as pastas.
+
+## Sistemas suportados
+
+| Sistema | Gerenciador | Observação |
+|---|---|---|
+| Termux (Android) | `pkg` | Pasta padrão em `~/storage/shared/Porno` |
+| Arch e derivados | `pacman` | |
+| Debian, Ubuntu e derivados | `apt` + `pipx` | Streamlink atual instalado via `pipx` |
+| Fedora | `dnf` | Usa `ffmpeg-free` se o ffmpeg não estiver instalado |
+
+## Instalação
+
+### Instalador automático (recomendado)
+
+O repositório é privado. Clone com sua conta autenticada (por exemplo `gh auth login` ou um token) ou copie o arquivo `install.sh` para o dispositivo.
 
 ```bash
-pkg install streamlink ffmpeg
+git clone https://github.com/armariodecontos/lives-termux.git
+cd lives-termux
+sh install.sh
+```
+
+O instalador pergunta:
+
+1. Onde instalar o `lives`.
+2. Onde instalar o `livesfix`.
+3. A pasta base dos downloads (o instalador grava esse caminho dentro dos dois scripts).
+4. A pasta dos plugins do Streamlink.
+5. Se deseja instalar a função `stct`.
+
+Execute `sh install.sh --no-deps` para pular a instalação de pacotes.
+
+O instalador também:
+
+- cria cópias `.bak` de arquivos que já existirem;
+- adiciona `plugin-dir=` ao `~/.config/streamlink/config`, se ainda não houver;
+- recusa instalar executáveis em pastas carregadas com `source` (`bash_functions`).
+
+### Instalação manual
+
+```bash
+# dependências (exemplo para Termux)
+pkg install streamlink ffmpeg curl
 termux-setup-storage
 
+# scripts
 cp bin/lives bin/livesfix $PREFIX/bin/
 chmod +x $PREFIX/bin/lives $PREFIX/bin/livesfix
 
-mkdir -p ~/.config/streamlink/plugins ~/.bash_functions
+# plugins
+mkdir -p ~/.config/streamlink/plugins
 cp streamlink-plugins/*.py ~/.config/streamlink/plugins/
+echo 'plugin-dir=~/.config/streamlink/plugins' >> ~/.config/streamlink/config
+
+# stct (opcional)
+mkdir -p ~/.bash_functions
 cp bash_functions/stct.sh ~/.bash_functions/
+echo 'source ~/.bash_functions/stct.sh' >> ~/.bashrc
 ```
 
-O plugin do Stripchat e comunitario e nao esta neste repositorio. Instale-o a parte na mesma pasta de plugins.
+Na instalação manual, edite a pasta de downloads no `lives` e no `livesfix` (variável `dir` e argumento padrão do `livesfix`), pois os arquivos do repositório trazem o marcador da pasta do autor.
 
-Carregue a funcao no `~/.bashrc`:
+O plugin do Stripchat é mantido por terceiros e é baixado pelo instalador de [nbtu/Streamlink-Stripchat-Plugin](https://github.com/nbtu/Streamlink-Stripchat-Plugin). Na instalação manual, coloque-o na mesma pasta de plugins.
+
+### Verificação
 
 ```bash
-source ~/.bash_functions/stct.sh
+streamlink --plugins | grep -i -E 'chaturbate|cam4|stripchat'
 ```
-
-Nao coloque scripts executaveis em `~/.bash_functions`, pois a pasta e carregada com `source`.
 
 ## Uso
 
+### `lives`
+
 ```bash
-lives https://chaturbate.com/usuario/
-lives cb:usuario
-lives cam4:usuario
-lives usuario            # Stripchat (padrao)
-lives sc:usuario [qualidade]
-stct cb:usuario          # loop com backoff
-livesfix                 # converte TS pendentes em ~/storage/shared/Porno
+lives <link|usuario|prefixo:usuario> [qualidade]
 ```
 
-Arquivos salvos em `~/storage/shared/Porno/<Site>/<usuario>/d-AAAAMMDD-HHMMSS.mkv`.
+| Entrada | Site |
+|---|---|
+| `lives https://chaturbate.com/usuario/` | Chaturbate |
+| `lives cb:usuario` | Chaturbate |
+| `lives cam4:usuario` | Cam4 |
+| `lives sc:usuario` | Stripchat |
+| `lives usuario` | Stripchat (padrão) |
 
-## Observacoes
+A qualidade é opcional e o padrão é `best`. Para listar as qualidades de uma sala, rode `streamlink URL`.
 
-- Ctrl+C para a gravacao e o script converte para MKV. Um segundo Ctrl+C durante a conversao a interrompe e o TS e mantido.
-- Os plugins dependem das APIs dos sites e podem quebrar se elas mudarem.
+### `stct`
+
+```bash
+stct cb:usuario
+```
+
+Repete o `lives` quando a gravação termina ou a sala está offline. A espera entre tentativas começa em 5 segundos e dobra a cada falha rápida (até 120 segundos). Volta a 5 segundos quando uma gravação dura 60 segundos ou mais. Pare com Ctrl+C.
+
+### `livesfix`
+
+```bash
+livesfix                      # varre a pasta base de downloads
+livesfix /caminho/pasta       # só uma pasta
+livesfix /caminho/arquivo.ts  # um arquivo
+```
+
+Pula arquivos cujo MKV já existe e remove TS vazios.
+
+## Como funciona
+
+Os arquivos são salvos assim:
+
+```text
+<pasta base>/<Site>/<usuario>/d-AAAAMMDD-HHMMSS.mkv
+```
+
+- Um Ctrl+C durante a gravação para só o Streamlink; o script segue para a conversão.
+- Um segundo Ctrl+C durante a conversão a interrompe: o MKV incompleto é removido e o TS é mantido (use o `livesfix` depois).
+- O loop do `stct` só recomeça depois que o `lives` termina por completo (gravação, conversão e limpeza).
+
+## Estrutura do repositório
+
+```text
+.
+├── install.sh                      # instalador interativo
+├── bin/
+│   ├── lives                       # gravação + conversão para MKV
+│   └── livesfix                    # converte TS pendentes
+├── bash_functions/
+│   └── stct.sh                     # loop com backoff
+└── streamlink-plugins/
+    ├── chaturbate.py               # plugin portado para Streamlink 8.x
+    └── cam4.py                     # plugin portado para Streamlink 8.x
+```
+
+## Solução de problemas
+
+| Sintoma | Causa provável | O que fazer |
+|---|---|---|
+| `No plugin can handle URL` | Plugin ausente ou antigo | Confira a pasta de plugins e o `plugin-dir` no config |
+| O Streamlink inteiro dá erro ao iniciar | Plugin incompatível na pasta | Mova o plugin para fora da pasta e teste de novo |
+| HTTP 429 | Limite de requisições | Aguarde e aumente o intervalo |
+| HTTP 403 | Bloqueio do IP ou do cliente | Teste outra rede ou espere; atualize o Streamlink e o plugin |
+| Falha ao criar a pasta de downloads | Sem acesso ao armazenamento (Termux) | Rode `termux-setup-storage` |
+| `cannot overwrite existing file` | Opção `noclobber` do bash | Use `>\|` em vez de `>` |
+
+Os plugins dependem das APIs dos sites e podem parar de funcionar quando elas mudarem.
+
+Não coloque scripts executáveis na pasta carregada com `source` (por exemplo `~/.bash_functions`): isso pode travar a inicialização do shell.
+
+## Aviso legal
+
+Use esta ferramenta apenas para gravar conteúdo que você tem direito de gravar. Respeite os termos de uso de cada site, os direitos autorais e a privacidade das pessoas envolvidas, e cumpra a legislação do seu país. Não redistribua gravações. Os autores não se responsabilizam pelo uso indevido.
+
+## Créditos
+
+- [Streamlink](https://streamlink.github.io/) e [ffmpeg](https://ffmpeg.org/).
+- Plugin do Stripchat: [nbtu/Streamlink-Stripchat-Plugin](https://github.com/nbtu/Streamlink-Stripchat-Plugin).
+- Os plugins do Chaturbate e do Cam4 são portagens para o Streamlink 8.x de plugins comunitários antigos.
+- Desenvolvido por Dudu Martins, com co-autoria do Perplexity.
