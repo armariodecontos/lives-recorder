@@ -1,0 +1,55 @@
+#!/bin/sh
+# Uso: livesfix [arquivo.ts | pasta ...]
+# Sem argumentos: procura .ts em ~/storage/shared/Porno
+
+[ $# -ge 1 ] || set -- "$HOME/storage/shared/Porno"
+
+ok=0; fail=0; skip=0
+
+convert() {
+    ts=$1
+    mkv="${ts%.ts}.mkv"
+
+    if [ ! -s "$ts" ]; then
+        echo "Vazio, removendo: $ts"
+        rm -f "$ts"
+        return
+    fi
+
+    if [ -s "$mkv" ]; then
+        echo "MKV ja existe, pulando: $mkv" >&2
+        skip=$((skip + 1))
+        return
+    fi
+
+    echo "Convertendo: $ts"
+    if ffmpeg -nostdin -hide_banner -loglevel error -y -i "$ts" -c copy "$mkv" && [ -s "$mkv" ]; then
+        rm -f "$ts"
+        echo "Pronto: $mkv"
+        ok=$((ok + 1))
+    else
+        echo "Falhou, mantendo o .ts: $ts" >&2
+        rm -f "$mkv"
+        fail=$((fail + 1))
+    fi
+}
+
+tmp=$(mktemp) || exit 1
+for target in "$@"; do
+    if [ -d "$target" ]; then
+        find "$target" -type f -name '*.ts' >> "$tmp"
+    elif [ -f "$target" ]; then
+        echo "$target" >> "$tmp"
+    else
+        echo "Nao encontrado: $target" >&2
+    fi
+done
+
+while IFS= read -r f; do
+    convert "$f"
+done < "$tmp"
+rm -f "$tmp"
+
+echo
+echo "Convertidos: $ok | Falhas: $fail | Pulados: $skip"
+[ "$fail" -eq 0 ]

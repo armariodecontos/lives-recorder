@@ -1,0 +1,64 @@
+#!/bin/sh
+# Uso: lives <link|usuario|cb:usuario|cam4:usuario|sc:usuario> [qualidade]
+
+[ $# -ge 1 ] || { echo "Uso: lives <link|usuario|cb:usuario|cam4:usuario|sc:usuario> [qualidade]" >&2; exit 1; }
+
+input=$1
+quality=${2:-best}
+
+# Detecta o site (prefixo, dominio da URL ou Stripchat por padrao)
+case $input in
+    cb:*|chaturbate:*) site=Chaturbate; input=${input#*:} ;;
+    cam4:*)            site=Cam4;       input=${input#*:} ;;
+    sc:*|stripchat:*)  site=Stripchat;  input=${input#*:} ;;
+    *chaturbate.com*)  site=Chaturbate ;;
+    *cam4.com*)        site=Cam4 ;;
+    *stripchat.com*)   site=Stripchat ;;
+    *)                 site=Stripchat ;;
+esac
+
+name=${input%%[?#]*}
+name=${name%/}
+name=${name##*/}
+
+case $name in
+    ''|*[!A-Za-z0-9._-]*)
+        echo "Nao consegui extrair um nome valido de: $input" >&2
+        exit 1
+        ;;
+esac
+
+case $site in
+    Chaturbate) url="https://chaturbate.com/$name/" ;;
+    Cam4)       url="https://www.cam4.com/$name" ;;
+    Stripchat)  url="https://stripchat.com/$name" ;;
+esac
+
+dir="$HOME/storage/shared/Porno/$site/$name"
+mkdir -p "$dir" || { echo "Falha ao criar $dir (rode termux-setup-storage?)" >&2; exit 1; }
+
+base="d-$(date +%Y%m%d-%H%M%S)"
+out="$dir/$base.ts"
+mkv="$dir/$base.mkv"
+echo "[$site] Gravando em: $out"
+
+# Ctrl+C para o streamlink, mas o script continua para converter o arquivo
+trap ':' INT
+
+streamlink "$url" "$quality" -o "$out"
+status=$?
+
+if [ -s "$out" ]; then
+    echo "Convertendo para MKV: $mkv"
+    if ffmpeg -nostdin -hide_banner -loglevel error -y -i "$out" -c copy "$mkv" && [ -s "$mkv" ]; then
+        rm -f "$out"
+        echo "Pronto: $mkv"
+    else
+        echo "Falha na conversao. Mantendo o arquivo .ts: $out" >&2
+        rm -f "$mkv"
+    fi
+else
+    rm -f "$out"
+fi
+
+exit $status
