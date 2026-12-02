@@ -25,13 +25,15 @@ livesdown() {
         elapsed=$(( SECONDS - start ))
         if (( elapsed >= 60 )); then
             delay=5
-        else
-            delay=$(( delay * 2 > max ? max : delay * 2 ))
         fi
 
         echo
         echo "lives encerrou (codigo: $code, durou ${elapsed}s). Reiniciando em ${delay}s... (Ctrl+C para parar)"
         sleep "$delay"
+
+        if (( elapsed < 60 )); then
+            delay=$(( delay * 2 > max ? max : delay * 2 ))
+        fi
     done
 
     trap - INT

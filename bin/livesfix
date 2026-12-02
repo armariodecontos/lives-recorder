@@ -39,7 +39,10 @@ for target in "$@"; do
     if [ -d "$target" ]; then
         find "$target" -type f -name '*.ts' >> "$tmp"
     elif [ -f "$target" ]; then
-        echo "$target" >> "$tmp"
+        case $target in
+            *.ts) echo "$target" >> "$tmp" ;;
+            *)    echo "Ignorado (nao e .ts): $target" >&2 ;;
+        esac
     else
         echo "Nao encontrado: $target" >&2
     fi

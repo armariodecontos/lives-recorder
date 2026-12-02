@@ -144,7 +144,8 @@ esac
 dir="__BASE_DIR__/$site/$name"
 mkdir -p "$dir" || { echo "Falha ao criar $dir (no Termux, rode termux-setup-storage)" >&2; exit 1; }
 
-base="d-$(date +%Y%m%d-%H%M%S)"
+# o PID evita colisao se duas gravacoes comecarem no mesmo segundo
+base="d-$(date +%Y%m%d-%H%M%S)-$$"
 out="$dir/$base.ts"
 mkv="$dir/$base.mkv"
 echo "[$site] Gravando em: $out"
@@ -215,7 +216,10 @@ for target in "$@"; do
     if [ -d "$target" ]; then
         find "$target" -type f -name '*.ts' >> "$tmp"
     elif [ -f "$target" ]; then
-        echo "$target" >> "$tmp"
+        case $target in
+            *.ts) echo "$target" >> "$tmp" ;;
+            *)    echo "Ignorado (nao e .ts): $target" >&2 ;;
+        esac
     else
         echo "Nao encontrado: $target" >&2
     fi
@@ -261,13 +265,15 @@ livesdown() {
         elapsed=$(( SECONDS - start ))
         if (( elapsed >= 60 )); then
             delay=5
-        else
-            delay=$(( delay * 2 > max ? max : delay * 2 ))
         fi
 
         echo
         echo "lives encerrou (codigo: $code, durou ${elapsed}s). Reiniciando em ${delay}s... (Ctrl+C para parar)"
         sleep "$delay"
+
+        if (( elapsed < 60 )); then
+            delay=$(( delay * 2 > max ? max : delay * 2 ))
+        fi
     done
 
     trap - INT
@@ -553,6 +559,10 @@ if [ "$INSTALL_LIVESDOWN" -eq 1 ]; then
         printf '\n# livesdown (lives)\n[ -f "$HOME/.bash_functions/livesdown.sh" ] && . "$HOME/.bash_functions/livesdown.sh"\n' >> "$HOME/.bashrc"
         say "Adicionado ao ~/.bashrc. Rode: source ~/.bashrc"
     fi
+    case ${SHELL:-bash} in
+        */bash|bash) ;;
+        *) say "Aviso: seu shell padrao (${SHELL}) nao e o Bash. O livesdown foi adicionado so ao ~/.bashrc; rode 'bash' para usa-lo ou carregue ~/.bash_functions/livesdown.sh no arquivo de inicializacao do seu shell." ;;
+    esac
 fi
 
 # avisos finais
@@ -563,12 +573,17 @@ for d in "$LIVES_DIR" "$LIVESFIX_DIR"; do
     esac
 done
 
-# verificacao: o streamlink enxerga os plugins?
+# verificacao: o streamlink enxerga os tres plugins?
 if command -v streamlink >/dev/null 2>&1; then
-    if streamlink --plugins 2>/dev/null | grep -qi chaturbate; then
-        say "Verificacao: o Streamlink carregou os plugins."
+    plist=$(streamlink --plugins 2>/dev/null)
+    missing=""
+    for p in chaturbate cam4 stripchat; do
+        printf '%s\n' "$plist" | grep -qi "$p" || missing="$missing $p"
+    done
+    if [ -z "$missing" ]; then
+        say "Verificacao: o Streamlink carregou os plugins chaturbate, cam4 e stripchat."
     else
-        say "Aviso: o Streamlink nao listou os plugins. Confira $PLUGIN_DIR e $SL_CONF."
+        say "Aviso: o Streamlink nao listou:$missing. Confira $PLUGIN_DIR e $SL_CONF."
     fi
 else
     say "Aviso: streamlink nao esta no PATH; nao consegui verificar os plugins."
