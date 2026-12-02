@@ -34,7 +34,7 @@ Gravador de lives para **Termux (Android)** e **Linux (Arch, Debian/Ubuntu e Fed
 
 | Sistema | Gerenciador | Observação |
 |---|---|---|
-| Termux (Android) | `pkg` | Pasta padrão em `~/storage/shared/Porno` |
+| Termux (Android) | `pkg` + `pip` | O Streamlink não existe no `pkg` e é instalado via `pip`. Pasta padrão em `~/storage/shared/Porno` |
 | Arch e derivados | `pacman` | |
 | Debian, Ubuntu e derivados | `apt` + `pipx` | Streamlink atual instalado via `pipx` |
 | Fedora | `dnf` | Usa `ffmpeg-free` se o ffmpeg não estiver instalado |
@@ -58,7 +58,7 @@ cd lives-termux
 sh install.sh
 ```
 
-No Termux, instale antes o `curl` ou o `git` (`pkg install curl git`).
+No Termux, instale antes o `curl` ou o `git` (`pkg install curl git`). A instalação das dependências no Termux pode demorar, principalmente se o `lxml` precisar ser compilado.
 
 O instalador pergunta:
 
@@ -81,8 +81,9 @@ O instalador também:
 ### Instalação manual
 
 ```bash
-# dependências (exemplo para Termux)
-pkg install streamlink ffmpeg curl
+# dependências (exemplo para Termux; o Streamlink vem do pip)
+pkg install python python-pip python-lxml ffmpeg curl
+pip install streamlink
 termux-setup-storage
 
 # scripts
@@ -183,6 +184,8 @@ Os arquivos são salvos assim:
 
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|
+| `Unable to locate package streamlink` (Termux) | O pacote não existe no `pkg` | Use `pip install streamlink` (o instalador atual já faz isso) |
+| Erro ao compilar o `lxml` no `pip` (Termux) | Falta o pacote pronto ou as ferramentas de compilação | Rode `pkg install python-lxml` ou `pkg install clang libxml2 libxslt` |
 | `No plugin can handle URL` | Plugin ausente ou antigo | Confira a pasta de plugins e o `plugin-dir` no config |
 | O Streamlink inteiro dá erro ao iniciar | Plugin incompatível na pasta | Mova o plugin para fora da pasta e teste de novo |
 | HTTP 429 | Limite de requisições | Aguarde e aumente o intervalo |
