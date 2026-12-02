@@ -66,7 +66,11 @@ setup_sudo() {
 install_deps() {
     case $SYSTEM in
         termux)
-            pkg install -y streamlink ffmpeg curl || return 1
+            pkg install -y python python-pip ffmpeg curl || return 1
+            # lxml pronto do pkg evita compilar pelo pip; se faltar, instala o necessario para compilar
+            pkg install -y python-lxml || pkg install -y clang libxml2 libxslt || return 1
+            # o pacote streamlink nao existe no pkg do Termux: instala via pip
+            pip install --upgrade streamlink || return 1
             if [ ! -d "$HOME/storage/shared" ]; then
                 say "Pedindo acesso ao armazenamento (aceite a permissao no Android)..."
                 termux-setup-storage
