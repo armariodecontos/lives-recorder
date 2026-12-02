@@ -26,7 +26,7 @@ Gravador de lives para **Termux (Android)** e **Linux (Arch, Debian/Ubuntu e Fed
 - Grava em TS e converte para MKV sem reencodar (`ffmpeg -c copy`).
 - Só apaga o arquivo TS se a conversão der certo; em caso de falha, o TS é mantido.
 - Ctrl+C interrompe a gravação e **converte o que foi gravado** em seguida.
-- `stct`: reinicia a gravação em loop, com espera crescente (backoff) para reduzir o risco de bloqueio por excesso de requisições.
+- `livesdown`: reinicia a gravação em loop, com espera crescente (backoff) para reduzir o risco de bloqueio por excesso de requisições.
 - `livesfix`: converte arquivos TS que ficaram pendentes.
 - Instalador interativo que reconhece o sistema, instala as dependências e os plugins e ajusta as pastas.
 
@@ -66,7 +66,7 @@ O instalador pergunta:
 2. Onde instalar o `livesfix`.
 3. A pasta base dos downloads (o instalador grava esse caminho dentro dos dois scripts).
 4. A pasta dos plugins do Streamlink.
-5. Se deseja instalar a função `stct`.
+5. Se deseja instalar a função `livesdown`.
 
 Execute `sh install.sh --no-deps` para pular a instalação de pacotes.
 
@@ -74,6 +74,8 @@ O instalador também:
 
 - cria cópias `.bak` de arquivos que já existirem;
 - adiciona `plugin-dir=` ao `~/.config/streamlink/config`, se ainda não houver;
+- adiciona o `livesdown.sh` ao `~/.bashrc`, se ele ainda não o carregar;
+- avisa se encontrar o `stct.sh` antigo em `~/.bash_functions`;
 - recusa instalar executáveis em pastas carregadas com `source` (`bash_functions`).
 
 ### Instalação manual
@@ -92,10 +94,10 @@ mkdir -p ~/.config/streamlink/plugins
 cp streamlink-plugins/*.py ~/.config/streamlink/plugins/
 echo 'plugin-dir=~/.config/streamlink/plugins' >> ~/.config/streamlink/config
 
-# stct (opcional)
+# livesdown (opcional)
 mkdir -p ~/.bash_functions
-cp bash_functions/stct.sh ~/.bash_functions/
-echo 'source ~/.bash_functions/stct.sh' >> ~/.bashrc
+cp bash_functions/livesdown.sh ~/.bash_functions/
+echo 'source ~/.bash_functions/livesdown.sh' >> ~/.bashrc
 ```
 
 Na instalação manual, substitua `__BASE_DIR__` pela pasta de downloads que você quiser, no `lives` e no `livesfix`. Por exemplo:
@@ -130,13 +132,15 @@ lives <link|usuario|prefixo:usuario> [qualidade]
 
 A qualidade é opcional e o padrão é `best`. Para listar as qualidades de uma sala, rode `streamlink URL`.
 
-### `stct`
+### `livesdown`
 
 ```bash
-stct cb:usuario
+livesdown cb:usuario
 ```
 
 Repete o `lives` quando a gravação termina ou a sala está offline. A espera entre tentativas começa em 5 segundos e dobra a cada falha rápida (até 120 segundos). Volta a 5 segundos quando uma gravação dura 60 segundos ou mais. Pare com Ctrl+C.
+
+> Este comando se chamava `stct` em versões anteriores.
 
 ### `livesfix`
 
@@ -158,7 +162,7 @@ Os arquivos são salvos assim:
 
 - Um Ctrl+C durante a gravação para só o Streamlink; o script segue para a conversão.
 - Um segundo Ctrl+C durante a conversão a interrompe: o MKV incompleto é removido e o TS é mantido (use o `livesfix` depois).
-- O loop do `stct` só recomeça depois que o `lives` termina por completo (gravação, conversão e limpeza).
+- O loop do `livesdown` só recomeça depois que o `lives` termina por completo (gravação, conversão e limpeza).
 
 ## Estrutura do repositório
 
@@ -169,7 +173,7 @@ Os arquivos são salvos assim:
 │   ├── lives                       # gravação + conversão para MKV
 │   └── livesfix                    # converte TS pendentes
 ├── bash_functions/
-│   └── stct.sh                     # loop com backoff
+│   └── livesdown.sh                # loop com backoff
 └── streamlink-plugins/
     ├── chaturbate.py               # plugin portado para Streamlink 8.x
     └── cam4.py                     # plugin portado para Streamlink 8.x
@@ -185,6 +189,7 @@ Os arquivos são salvos assim:
 | HTTP 403 | Bloqueio do IP ou do cliente | Teste outra rede ou espere; atualize o Streamlink e o plugin |
 | Falha ao criar a pasta de downloads | Sem acesso ao armazenamento (Termux) | Rode `termux-setup-storage` |
 | `cannot overwrite existing file` | Opção `noclobber` do bash | Use `>\|` em vez de `>` |
+| `livesdown: command not found` | Função não carregada | Rode `source ~/.bash_functions/livesdown.sh` |
 
 Os plugins dependem das APIs dos sites e podem parar de funcionar quando elas mudarem.
 

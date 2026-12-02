@@ -226,12 +226,12 @@ echo "Convertidos: $ok | Falhas: $fail | Pulados: $skip"
 __LIVESFIX_EOF__
 }
 
-write_stct() {
-cat > "$1" <<'__STCT_EOF__'
-stct() {
+write_livesdown() {
+cat > "$1" <<'__LIVESDOWN_EOF__'
+livesdown() {
     if [[ $# -eq 0 ]]; then
-        echo "Uso: stct <link|usuario|cb:usuario|cam4:usuario> [qualidade]"
-        echo "   Exemplo: stct https://chaturbate.com/modelo/"
+        echo "Uso: livesdown <link|usuario|cb:usuario|cam4:usuario> [qualidade]"
+        echo "   Exemplo: livesdown https://chaturbate.com/modelo/"
         return 1
     fi
 
@@ -269,7 +269,7 @@ stct() {
     echo "Gravacao encerrada pelo usuario."
     return 0
 }
-__STCT_EOF__
+__LIVESDOWN_EOF__
 }
 
 write_chaturbate() {
@@ -423,9 +423,9 @@ while :; do
 done
 PLUGIN_DIR=$(ask "Pasta dos plugins do Streamlink:" "$DEF_PLUGINS")
 
-INSTALL_STCT=0
-if ask_yn "Instalar a funcao 'stct' (loop com backoff) em ~/.bash_functions?"; then
-    INSTALL_STCT=1
+INSTALL_LIVESDOWN=0
+if ask_yn "Instalar a funcao 'livesdown' (loop com backoff) em ~/.bash_functions?"; then
+    INSTALL_LIVESDOWN=1
 fi
 
 say ""
@@ -487,16 +487,19 @@ for pair in "lives:$LIVES_DIR" "livesfix:$LIVESFIX_DIR"; do
     say "Instalado: $dest"
 done
 
-# stct
-if [ "$INSTALL_STCT" -eq 1 ]; then
+# livesdown
+if [ "$INSTALL_LIVESDOWN" -eq 1 ]; then
     mkdir -p "$HOME/.bash_functions"
-    backup_if_exists "$HOME/.bash_functions/stct.sh"
-    write_stct "$HOME/.bash_functions/stct.sh"
-    say "Instalado: $HOME/.bash_functions/stct.sh"
-    if grep -q 'bash_functions' "$HOME/.bashrc" 2>/dev/null; then
-        say "Seu ~/.bashrc ja menciona bash_functions; nao alterei."
+    backup_if_exists "$HOME/.bash_functions/livesdown.sh"
+    write_livesdown "$HOME/.bash_functions/livesdown.sh"
+    say "Instalado: $HOME/.bash_functions/livesdown.sh"
+    if [ -f "$HOME/.bash_functions/stct.sh" ]; then
+        say "Aviso: encontrei o stct.sh antigo em ~/.bash_functions. Ele foi substituido pelo livesdown; remova-o e a linha dele no ~/.bashrc se existir."
+    fi
+    if grep -q 'livesdown' "$HOME/.bashrc" 2>/dev/null; then
+        say "Seu ~/.bashrc ja carrega o livesdown; nao alterei."
     else
-        printf '\n# stct (lives)\n[ -f "$HOME/.bash_functions/stct.sh" ] && . "$HOME/.bash_functions/stct.sh"\n' >> "$HOME/.bashrc"
+        printf '\n# livesdown (lives)\n[ -f "$HOME/.bash_functions/livesdown.sh" ] && . "$HOME/.bash_functions/livesdown.sh"\n' >> "$HOME/.bashrc"
         say "Adicionado ao ~/.bashrc. Rode: source ~/.bashrc"
     fi
 fi
@@ -511,4 +514,4 @@ done
 
 say ""
 say "Pronto. Teste com: streamlink --plugins | grep -i -E 'chaturbate|cam4|stripchat'"
-say "Uso: lives cb:usuario | lives cam4:usuario | lives usuario"
+say "Uso: lives cb:usuario | lives cam4:usuario | lives usuario | livesdown cb:usuario"
