@@ -1,8 +1,10 @@
-# lives-termux
+# lives-recorder
 
-Gravador de lives para **Termux (Android)** e **Linux (Arch, Debian/Ubuntu e Fedora)**, baseado em [Streamlink](https://streamlink.github.io/) e [ffmpeg](https://ffmpeg.org/). Suporta **Stripchat**, **Chaturbate** e **Cam4** com um único comando.
+Gravador de lives para **Termux (Android)**, **Linux (Arch, Debian/Ubuntu e Fedora)** e **Windows (PowerShell, sem WSL)**, baseado em [Streamlink](https://streamlink.github.io/) e [ffmpeg](https://ffmpeg.org/). Suporta **Stripchat**, **Chaturbate** e **Cam4** com um único comando.
 
 > Projeto desenvolvido por Dudu Martins, com co-autoria e assistência do Perplexity.
+
+**Para instalação no Windows, veja [aqui](windows/README.md).**
 
 ---
 
@@ -38,6 +40,7 @@ Gravador de lives para **Termux (Android)** e **Linux (Arch, Debian/Ubuntu e Fed
 | Arch e derivados | `pacman` | |
 | Debian, Ubuntu e derivados | `apt` + `pipx` | Streamlink atual instalado via `pipx` |
 | Fedora | `dnf` | Usa `ffmpeg-free` se o ffmpeg não estiver instalado |
+| Windows 10 e 11 | `winget` | Versão em PowerShell, sem WSL. Veja [windows/README.md](windows/README.md) |
 
 ## Instalação
 
@@ -46,15 +49,15 @@ Gravador de lives para **Termux (Android)** e **Linux (Arch, Debian/Ubuntu e Fed
 O `install.sh` é interativo. Por isso, baixe o arquivo e execute-o, em vez de usar `curl | sh`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/armariodecontos/lives-termux/main/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/armariodecontos/lives-recorder/main/install.sh -o install.sh
 sh install.sh
 ```
 
 Ou clone o repositório:
 
 ```bash
-git clone https://github.com/armariodecontos/lives-termux.git
-cd lives-termux
+git clone https://github.com/armariodecontos/lives-recorder.git
+cd lives-recorder
 sh install.sh
 ```
 
@@ -76,8 +79,9 @@ Execute `sh install.sh --no-deps` para pular a instalação de pacotes.
 |---|---|---|
 | Linux (Arch, Debian/Ubuntu, Fedora) | `~/.local/share/streamlink/plugins` (ou `$XDG_DATA_HOME/streamlink/plugins`) | Não é necessário: o Streamlink já carrega essa pasta |
 | Termux | `~/.config/streamlink/plugins` | O instalador cria `~/.config/streamlink/config` com `plugin-dir=` apontando para ela |
+| Windows | `%APPDATA%\streamlink\plugins` | Não é necessário se você usar a pasta padrão; o instalador cria o config apenas se você escolher outra pasta |
 
-Se você informar outra pasta, em qualquer sistema, o instalador cria os plugins nela e grava `plugin-dir=<pasta>` em `~/.config/streamlink/config`. Se esse arquivo já existir, uma linha nova é adicionada e a versão anterior é salva como `config.bak`. No final, o instalador confere se o Streamlink listou os plugins.
+Se você informar outra pasta, em qualquer sistema, o instalador cria os plugins nela e grava `plugin-dir=<pasta>` no config do Streamlink. Se esse arquivo já existir, uma linha nova é adicionada e a versão anterior é salva como `config.bak`. No final, o instalador confere se o Streamlink listou os plugins.
 
 ### Plugin do Stripchat
 
@@ -189,12 +193,18 @@ Os arquivos são salvos assim:
 
 ```text
 .
-├── install.sh                      # instalador interativo
+├── install.sh                      # instalador interativo (Termux e Linux)
 ├── bin/
 │   ├── lives                       # gravação + conversão para MKV
 │   └── livesfix                    # converte TS pendentes
 ├── bash_functions/
 │   └── livesdown.sh                # loop com backoff
+├── windows/
+│   ├── install.ps1                 # instalador do Windows (PowerShell)
+│   ├── lives.ps1                   # gravação + conversão para MKV
+│   ├── livesfix.ps1                # converte TS pendentes
+│   ├── livesdown.ps1               # loop com backoff
+│   └── README.md                   # instalação e uso no Windows
 └── streamlink-plugins/
     ├── chaturbate.py               # plugin portado para Streamlink 8.x
     ├── cam4.py                     # plugin portado para Streamlink 8.x
@@ -208,7 +218,7 @@ Os arquivos são salvos assim:
 |---|---|---|
 | `Unable to locate package streamlink` (Termux) | O pacote não existe no `pkg` | Use `pip install streamlink` (o instalador atual já faz isso) |
 | Erro ao compilar o `lxml` no `pip` (Termux) | Falta o pacote pronto ou as ferramentas de compilação | Rode `pkg install python-lxml` ou `pkg install clang libxml2 libxslt` |
-| `No plugin can handle URL` | Plugin ausente ou antigo | Confira a pasta de plugins e, se ela não for a padrão do sistema, o `plugin-dir` no `~/.config/streamlink/config` |
+| `No plugin can handle URL` | Plugin ausente ou antigo | Confira a pasta de plugins e, se ela não for a padrão do sistema, o `plugin-dir` no config do Streamlink |
 | O Stripchat não grava mais | A cópia de reserva do plugin ficou antiga | Baixe a versão atual do [repositório do autor](https://github.com/nbtu/Streamlink-Stripchat-Plugin) e substitua o `stripchat.py` |
 | O Streamlink inteiro dá erro ao iniciar | Plugin incompatível na pasta | Mova o plugin para fora da pasta e teste de novo |
 | HTTP 429 | Limite de requisições | Aguarde e aumente o intervalo |
